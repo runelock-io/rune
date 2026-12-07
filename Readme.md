@@ -1,4 +1,4 @@
-cle<p align="center">
+<p align="center">
   <img src="./assets/logo.png" alt="Rune Logo" width="200"/>
 </p>
 
