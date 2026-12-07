@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Plus, Trash2, X, Users } from 'lucide-react'
+import { Plus, Trash2, X, Users, Pencil, Copy, Check, RefreshCw, Eye, EyeOff } from 'lucide-react'
 import { api, type UserAccount, type TokenRecord, type NamespacePermission, ALL_PERMS } from '@/lib/api'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -37,6 +37,13 @@ type NsEntry = { namespace: string; perms: Set<string> }
 
 function makeEntry(ns: string): NsEntry {
   return { namespace: ns, perms: new Set<string>(['read']) }
+}
+
+function generatePassword(length = 20): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*'
+  const array = new Uint8Array(length)
+  crypto.getRandomValues(array)
+  return Array.from(array, b => chars[b % chars.length]).join('')
 }
 
 interface NsRowProps {
@@ -139,18 +146,100 @@ function AccessCell({ namespaces }: { namespaces?: NamespacePermission[] }) {
   )
 }
 
+function CopyButton({ value, className }: { value: string; className?: string }) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    await navigator.clipboard.writeText(value)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+  return (
+    <Button variant="ghost" size="icon" className={cn('h-7 w-7 shrink-0', className)} onClick={copy}>
+      {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+    </Button>
+  )
+}
+
+interface CredentialSummaryProps {
+  open: boolean
+  username: string
+  password: string
+  onClose: () => void
+}
+
+function CredentialSummaryDialog({ open, username, password, onClose }: CredentialSummaryProps) {
+  const [showPassword, setShowPassword] = useState(false)
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) onClose() }}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-sm font-semibold">User created</DialogTitle>
+        </DialogHeader>
+
+        <p className="text-xs text-muted-foreground">
+          Share these credentials with the user. The password cannot be recovered after this dialog is closed.
+        </p>
+
+        <div className="space-y-3 py-1">
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Username</Label>
+            <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-2">
+              <span className="font-mono text-sm flex-1 select-all">{username}</span>
+              <CopyButton value={username} />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Password</Label>
+            <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-2">
+              <span className="font-mono text-sm flex-1 select-all tracking-wider">
+                {showPassword ? password : '•'.repeat(password.length)}
+              </span>
+              <Button
+                variant="ghost" size="icon"
+                className="h-7 w-7 shrink-0 text-muted-foreground"
+                onClick={() => setShowPassword(v => !v)}
+              >
+                {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </Button>
+              <CopyButton value={password} />
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button size="sm" onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function UsersView({ token, tokenInfo }: Props) {
   const [users, setUsers] = useState<UserAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [namespaces, setNamespaces] = useState<string[]>([])
 
   // Create dialog
-  const [open, setOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const [newUsername, setNewUsername] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showNewPassword, setShowNewPassword] = useState(false)
   const [nsEntries, setNsEntries] = useState<NsEntry[]>([])
   const [creating, setCreating] = useState(false)
+
+  // Credential summary
+  const [summaryOpen, setSummaryOpen] = useState(false)
+  const [summaryUsername, setSummaryUsername] = useState('')
+  const [summaryPassword, setSummaryPassword] = useState('')
+
+  // Edit dialog
+  const [editOpen, setEditOpen] = useState(false)
+  const [editUser, setEditUser] = useState<UserAccount | null>(null)
+  const [editNsEntries, setEditNsEntries] = useState<NsEntry[]>([])
+  const [saving, setSaving] = useState(false)
 
   const isRoot = tokenInfo?.namespace === '*'
 
@@ -170,16 +259,17 @@ export function UsersView({ token, tokenInfo }: Props) {
     api.listNamespaces(token).then(setNamespaces).catch(() => {})
   }, [token, loadUsers])
 
-  function resetDialog() {
+  function resetCreateDialog() {
     setNewUsername('')
     setNewPassword('')
     setConfirmPassword('')
+    setShowNewPassword(false)
     setNsEntries(namespaces.length > 0 ? [makeEntry(namespaces[0])] : [])
   }
 
-  function handleOpenChange(o: boolean) {
-    setOpen(o)
-    if (!o) resetDialog()
+  function handleCreateOpenChange(o: boolean) {
+    setCreateOpen(o)
+    if (!o) resetCreateDialog()
   }
 
   function handleNsChange(i: number, ns: string, perms: Set<string>) {
@@ -193,6 +283,13 @@ export function UsersView({ token, tokenInfo }: Props) {
   function addNsRow() {
     const unused = namespaces.find(n => !nsEntries.some(e => e.namespace === n))
     if (unused) setNsEntries(prev => [...prev, makeEntry(unused)])
+  }
+
+  function handleGenerate() {
+    const pwd = generatePassword()
+    setNewPassword(pwd)
+    setConfirmPassword(pwd)
+    setShowNewPassword(true)
   }
 
   const usedNamespaces = nsEntries.map(e => e.namespace)
@@ -215,13 +312,65 @@ export function UsersView({ token, tokenInfo }: Props) {
         permissions: Array.from(e.perms),
       }))
       await api.createUser(token, newUsername.trim(), newPassword, nsList)
-      toast.success(`User "${newUsername.trim()}" created`)
-      setOpen(false)
+      setSummaryUsername(newUsername.trim())
+      setSummaryPassword(newPassword)
+      setCreateOpen(false)
+      setSummaryOpen(true)
       loadUsers()
     } catch (e) {
       toast.error('Failed to create user', { description: String(e) })
     } finally {
       setCreating(false)
+    }
+  }
+
+  // Edit handlers
+  function openEdit(u: UserAccount) {
+    setEditUser(u)
+    const entries: NsEntry[] = (u.namespaces ?? []).map(np => ({
+      namespace: np.namespace,
+      perms: new Set(np.permissions),
+    }))
+    setEditNsEntries(entries.length > 0 ? entries : namespaces.length > 0 ? [makeEntry(namespaces[0])] : [])
+    setEditOpen(true)
+  }
+
+  function handleEditNsChange(i: number, ns: string, perms: Set<string>) {
+    setEditNsEntries(prev => prev.map((e, idx) => idx === i ? { namespace: ns, perms } : e))
+  }
+
+  function handleEditNsRemove(i: number) {
+    setEditNsEntries(prev => prev.filter((_, idx) => idx !== i))
+  }
+
+  function addEditNsRow() {
+    const usedEdit = editNsEntries.map(e => e.namespace)
+    const unused = namespaces.find(n => !usedEdit.includes(n))
+    if (unused) setEditNsEntries(prev => [...prev, makeEntry(unused)])
+  }
+
+  const editUsedNamespaces = editNsEntries.map(e => e.namespace)
+  const canAddEditNs = editUsedNamespaces.length < namespaces.length
+  const canSave =
+    editNsEntries.length > 0 &&
+    editNsEntries.every(e => e.namespace && e.perms.size > 0)
+
+  async function handleSaveEdit() {
+    if (!editUser || !canSave) return
+    setSaving(true)
+    try {
+      const nsList: NamespacePermission[] = editNsEntries.map(e => ({
+        namespace: e.namespace,
+        permissions: Array.from(e.perms),
+      }))
+      await api.updateUser(token, editUser.username, nsList)
+      toast.success(`User "${editUser.username}" updated`)
+      setEditOpen(false)
+      loadUsers()
+    } catch (e) {
+      toast.error('Failed to update user', { description: String(e) })
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -251,7 +400,7 @@ export function UsersView({ token, tokenInfo }: Props) {
           <h2 className="text-sm font-semibold">Users</h2>
           <p className="text-xs text-muted-foreground mt-0.5">Username + password accounts backed by session tokens</p>
         </div>
-        <Button size="sm" className="gap-1.5" onClick={() => { resetDialog(); setOpen(true) }}>
+        <Button size="sm" className="gap-1.5" onClick={() => { resetCreateDialog(); setCreateOpen(true) }}>
           <Plus className="h-3.5 w-3.5" />
           Add user
         </Button>
@@ -275,7 +424,7 @@ export function UsersView({ token, tokenInfo }: Props) {
                 <TableHead className="text-xs font-medium h-9">Username</TableHead>
                 <TableHead className="text-xs font-medium h-9">Access</TableHead>
                 <TableHead className="text-xs font-medium h-9">Created</TableHead>
-                <TableHead className="text-xs font-medium h-9 w-14" />
+                <TableHead className="text-xs font-medium h-9 w-20" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -287,33 +436,42 @@ export function UsersView({ token, tokenInfo }: Props) {
                     {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
                   </TableCell>
                   <TableCell>
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button
-                          variant="ghost" size="icon"
-                          className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Delete user "{u.username}"?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            This will revoke their session token immediately. They will be signed out on their next request.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                            onClick={() => handleDelete(u.username)}
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost" size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted"
+                        onClick={() => openEdit(u)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button
+                            variant="ghost" size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                           >
-                            Delete
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete user "{u.username}"?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              This will revoke their session token immediately. They will be signed out on their next request.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                              onClick={() => handleDelete(u.username)}
+                            >
+                              Delete
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -323,7 +481,7 @@ export function UsersView({ token, tokenInfo }: Props) {
       )}
 
       {/* Create user dialog */}
-      <Dialog open={open} onOpenChange={handleOpenChange}>
+      <Dialog open={createOpen} onOpenChange={handleCreateOpenChange}>
         <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-sm font-semibold">Add user</DialogTitle>
@@ -346,13 +504,34 @@ export function UsersView({ token, tokenInfo }: Props) {
 
             <div className="space-y-1.5">
               <Label className="text-xs text-muted-foreground">Password</Label>
-              <Input
-                type="password"
-                placeholder="••••••••"
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                className="text-sm"
-              />
+              <div className="flex gap-1.5">
+                <div className="relative flex-1">
+                  <Input
+                    type={showNewPassword ? 'text' : 'password'}
+                    placeholder="••••••••"
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    className="text-sm pr-8 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(v => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {showNewPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-xs shrink-0"
+                  onClick={handleGenerate}
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Generate
+                </Button>
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -394,9 +573,58 @@ export function UsersView({ token, tokenInfo }: Props) {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="outline" size="sm" onClick={() => setCreateOpen(false)}>Cancel</Button>
             <Button size="sm" disabled={!canCreate || creating} onClick={handleCreate}>
               {creating ? 'Creating…' : 'Create user'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Credential summary dialog */}
+      <CredentialSummaryDialog
+        open={summaryOpen}
+        username={summaryUsername}
+        password={summaryPassword}
+        onClose={() => { setSummaryOpen(false); setSummaryUsername(''); setSummaryPassword('') }}
+      />
+
+      {/* Edit user dialog */}
+      <Dialog open={editOpen} onOpenChange={v => { if (!v) setEditOpen(false) }}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-semibold">
+              Edit user — <span className="font-mono">{editUser?.username}</span>
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <Label className="text-xs text-muted-foreground">Namespace access</Label>
+            {editNsEntries.map((e, i) => (
+              <NsPermRow
+                key={i}
+                index={i}
+                ns={e.namespace}
+                perms={e.perms}
+                namespaces={namespaces}
+                usedNamespaces={editUsedNamespaces}
+                onChange={handleEditNsChange}
+                onRemove={handleEditNsRemove}
+                canRemove={editNsEntries.length > 1}
+              />
+            ))}
+            {canAddEditNs && (
+              <Button variant="outline" size="sm" className="w-full gap-1.5 text-xs" onClick={addEditNsRow}>
+                <Plus className="h-3 w-3" />
+                Add namespace
+              </Button>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setEditOpen(false)}>Cancel</Button>
+            <Button size="sm" disabled={!canSave || saving} onClick={handleSaveEdit}>
+              {saving ? 'Saving…' : 'Save changes'}
             </Button>
           </DialogFooter>
         </DialogContent>

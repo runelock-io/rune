@@ -191,6 +191,7 @@ func Start() {
 	protected.HandleFunc("/user/create", userHandler.Create)
 	protected.HandleFunc("/user/list", userHandler.List)
 	protected.HandleFunc("/user/delete", userHandler.Delete)
+	protected.HandleFunc("/user/update", userHandler.Update)
 
 	// APPLY MIDDLEWARE
 	secured := middleware.AuthMiddleware(store)(protected)

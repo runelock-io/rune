@@ -259,4 +259,10 @@ export const api = {
       method: 'POST', ...hdr(token),
       body: JSON.stringify({ username }),
     }).then(check),
+
+  updateUser: (token: string, username: string, namespaces: NamespacePermission[]) =>
+    fetch('/user/update', {
+      method: 'POST', ...hdr(token),
+      body: JSON.stringify({ username, namespaces }),
+    }).then(check),
 }

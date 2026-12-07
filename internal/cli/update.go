@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -124,10 +125,12 @@ func downloadAndReplace(url, destPath string) error {
 		return fmt.Errorf("download returned %d", resp.StatusCode)
 	}
 
-	// Write to a temp file alongside the destination
-	tmp, err := os.CreateTemp("", "rune-update-*")
+	// Create temp file in the same directory as the destination so os.Rename
+	// stays on the same filesystem device (avoids cross-device link errors).
+	dir := filepath.Dir(destPath)
+	tmp, err := os.CreateTemp(dir, ".rune-update-*")
 	if err != nil {
-		return err
+		return fmt.Errorf("%w\n  hint: try running with sudo", err)
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
@@ -142,8 +145,19 @@ func downloadAndReplace(url, destPath string) error {
 		return err
 	}
 
-	// Atomic replace
-	return os.Rename(tmpPath, destPath)
+	// Unlink the existing binary before replacing it. On macOS the kernel sends
+	// SIGKILL if a process renames directly over its own mapped executable inode.
+	// Removing the directory entry first keeps the old inode alive in memory for
+	// the running process while freeing the path for the new binary.
+	if err := os.Remove(destPath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("cannot remove old binary: %w\n  hint: try running with sudo", err)
+	}
+
+	if err := os.Rename(tmpPath, destPath); err != nil {
+		return fmt.Errorf("cannot place new binary: %w\n  hint: try running with sudo", err)
+	}
+
+	return nil
 }
 
 func init() {

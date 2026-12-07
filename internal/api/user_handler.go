@@ -155,6 +155,36 @@ func (h *UserHandler) List(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(out)
 }
 
+func (h *UserHandler) Update(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !middleware.IsRoot(r) {
+		http.Error(w, "[AUTHORIZATION DENIED]: Root access required", http.StatusForbidden)
+		return
+	}
+
+	var req struct {
+		Username   string                     `json:"username"`
+		Namespaces []auth.NamespacePermission `json:"namespaces"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request", http.StatusBadRequest)
+		return
+	}
+
+	err := h.svc.UpdateNamespaces(req.Username, req.Namespaces)
+	if err != nil {
+		h.logEvent(r, audit.TypeUserCreate, req.Username, audit.StatusFailure, err.Error())
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	h.logEvent(r, audit.TypeUserCreate, req.Username, audit.StatusSuccess, "namespaces updated")
+	w.WriteHeader(http.StatusOK)
+}
+
 func (h *UserHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

@@ -112,6 +112,48 @@ func (s *UserService) List() ([]storage.UserRecord, error) {
 	return s.store.ListUsers()
 }
 
+func (s *UserService) UpdateNamespaces(username string, namespaces []auth.NamespacePermission) error {
+	if len(namespaces) == 0 {
+		return errors.New("[INVALID]: At least one namespace is required")
+	}
+	for _, np := range namespaces {
+		if !s.store.NamespaceExists(np.Namespace) {
+			return fmt.Errorf("[INVALID]: Namespace %q does not exist", np.Namespace)
+		}
+		if len(np.Permissions) == 0 {
+			return fmt.Errorf("[INVALID]: Namespace %q has no permissions", np.Namespace)
+		}
+		for _, p := range np.Permissions {
+			if !auth.ValidPermissions[p] {
+				return fmt.Errorf("[INVALID]: Unknown permission %q", p)
+			}
+		}
+	}
+
+	user, err := s.store.GetUser(username)
+	if err != nil {
+		return err
+	}
+
+	user.Namespaces = namespaces
+
+	tokens, err := s.store.ListTokens()
+	if err != nil {
+		return err
+	}
+	for _, t := range tokens {
+		if t.ID == user.TokenID {
+			t.Namespaces = namespaces
+			if err := s.store.SaveToken(t); err != nil {
+				return err
+			}
+			break
+		}
+	}
+
+	return s.store.SaveUser(user)
+}
+
 func (s *UserService) Delete(username string) error {
 	user, err := s.store.GetUser(username)
 	if err != nil {

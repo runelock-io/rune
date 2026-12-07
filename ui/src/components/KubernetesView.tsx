@@ -44,7 +44,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { Plus, Trash2, RefreshCw, ChevronDown, ChevronRight, Terminal } from "lucide-react"
+import { Plus, Trash2, RefreshCw, ChevronDown, ChevronRight } from "lucide-react"
+import { K8sInstallGuide } from "@/components/K8sInstallGuide"
 
 const SECRET_TYPES = [
   { value: "Opaque", label: "Opaque" },
@@ -191,19 +192,8 @@ export function KubernetesView({ token }: Props) {
         </div>
       </div>
 
-      {/* Operator install hint */}
-      <div className="rounded-lg border border-dashed border-border bg-muted/30 p-4 flex items-start gap-3">
-        <Terminal className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
-        <div className="space-y-1">
-          <p className="text-sm font-medium">Deploy the operator</p>
-          <p className="text-xs text-muted-foreground">
-            Set <code className="font-mono bg-muted px-1 rounded">RUNE_TOKEN</code> in the secret, then apply the manifest:
-          </p>
-          <code className="text-xs font-mono text-foreground block mt-1">
-            kubectl apply -f https://github.com/runelock-io/rune/raw/main/config/operator/deploy.yaml
-          </code>
-        </div>
-      </div>
+      {/* Operator setup guide */}
+      <K8sInstallGuide />
 
       {/* Mappings table */}
       {loading ? (
