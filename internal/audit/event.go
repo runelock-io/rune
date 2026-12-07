@@ -22,9 +22,12 @@ const (
 	TypeK8sMappingDelete = "k8s.mapping_delete"
 	TypeK8sSync          = "k8s.sync"
 
-	TypeUserCreate = "user.create"
-	TypeUserDelete = "user.delete"
-	TypeUserLogin  = "user.login"
+	TypeUserCreate   = "user.create"
+	TypeUserDelete   = "user.delete"
+	TypeUserLogin    = "user.login"
+	TypeLoginBlocked = "user.login_blocked"
+
+	TypeUnsealBlocked = "vault.unseal_blocked"
 
 	StatusSuccess = "success"
 	StatusFailure = "failure"

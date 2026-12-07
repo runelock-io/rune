@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"rune/internal/constants"
 	"rune/internal/crypto"
 	"rune/internal/middleware"
+	"rune/internal/ratelimit"
 	"rune/internal/seal"
 	"rune/internal/service"
 	"rune/internal/storage"
@@ -152,11 +154,14 @@ func Start() {
 	userHandler := api.NewUserHandler(userService, auditLogger)
 	auditHandler := api.NewAuditHandler(store)
 
+	limiter := ratelimit.New(ratelimit.DefaultMaxAttempts, ratelimit.DefaultWindow, ratelimit.DefaultLockout, auditLogger)
+	go limiter.StartCleanup(context.Background())
+
 	// PUBLIC
 	public := http.NewServeMux()
-	public.HandleFunc("/unseal", handler.Unseal)
+	public.HandleFunc("/unseal", ratelimit.UnsealMiddleware(limiter, handler.Unseal))
 	public.HandleFunc("/status", handler.Status)
-	public.HandleFunc("/user/login", userHandler.Login)
+	public.HandleFunc("/user/login", ratelimit.LoginMiddleware(limiter, userHandler.Login))
 	public.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})
