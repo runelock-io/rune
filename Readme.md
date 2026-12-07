@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.0.1--RC-blue" alt="version"/>
+  <img src="https://img.shields.io/badge/version-v1.0.2--RC-blue" alt="version"/>
   <img src="https://img.shields.io/badge/license-Apache%202.0-green" alt="license"/>
   <img src="https://img.shields.io/badge/go-%3E%3D1.21-00ADD8?logo=go" alt="go version"/>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue" alt="platform"/>
@@ -21,6 +21,7 @@
 ## Table of Contents
 
 - [Overview](#overview)
+- [What's New in v1.0.2-RC](#whats-new-in-v102-rc)
 - [What's New in v1.0.1-RC](#whats-new-in-v101-rc)
 - [Features](#features)
 - [Architecture](#architecture)
@@ -39,6 +40,30 @@
 - [Contributing](#contributing)
 - [Philosophy](#philosophy)
 - [License](#license)
+
+---
+
+## What's New in v1.0.2-RC
+
+### User Management — Edit & Password UX
+Admins can now edit a user's namespace permissions after creation — no need to delete and recreate. The **Users** view gains a pencil icon per row that opens an edit dialog pre-populated with the user's current access grants.
+
+The create flow also gets two quality-of-life improvements: a **Generate** button fills both password fields with a cryptographically random 20-character password and reveals it in plain text so the admin can copy it, and a **credential summary modal** appears after the user is created showing the username and password with one-click copy buttons. The password is not shown anywhere else after the modal is dismissed.
+
+### `rune-server update`
+The server binary can now update itself in-place, matching the CLI's `rune update` command:
+
+```bash
+rune-server update
+```
+
+It checks GitHub for the latest release, downloads the platform-specific binary, and replaces the executable atomically. Restart the server after updating for the new version to take effect. `rune-server version` and `rune-server help` are also now available.
+
+### Kubernetes Setup Guide in the UI
+The **Kubernetes** view now contains a built-in step-by-step installation guide. It opens as a collapsible card above the mappings table with three tabs — **Quick Start**, **Local (Kind)**, and **Production (EKS)** — covering everything from prerequisites to verifying the first sync. Each step has a copy button on every code block and a checkbox so admins can track their progress. Progress is saved in the browser and persists across page reloads.
+
+### Self-Update Fix on macOS
+Both `rune update` and `rune-server update` previously triggered a `zsh: killed` error on macOS. The fix unlinks the existing binary's directory entry before placing the new file — the kernel keeps the old inode alive in memory for the running process — and creates the temp download in the same directory as the binary to avoid cross-device rename failures.
 
 ---
 
@@ -90,9 +115,12 @@ It provides AES-256-GCM encrypted storage, a secure seal/unseal lifecycle, names
 | **Zero External Dependencies** | No cloud services, no agents, no sidecars — just a single binary |
 | **TTL-Based Auto-Rotation** | Set a TTL on any secret (`30s` min); the scheduler rotates it automatically when it expires |
 | **Multi-Developer Auth** | Username + password accounts backed by scoped session tokens — no passphrase sharing |
+| **User Management** | Create users with a password generator, edit namespace permissions after creation, one-click credential handoff via summary modal |
 | **Auto-Unseal** | Set `RUNE_UNSEAL_PASSPHRASE` to unseal the vault automatically on startup |
 | **Audit Log** | Tamper-resistant log of every read, write, rotate, login, and admin action |
 | **Kubernetes Operator** | Sync Rune secrets into Kubernetes Secrets automatically via the `rune-operator` |
+| **K8s Setup Guide** | Built-in step-by-step operator installation guide (Quick Start / Kind / EKS) with copyable commands and progress tracking |
+| **Self-Update** | `rune update` and `rune-server update` replace the binary in-place from GitHub releases |
 | **BoltDB Storage** | Embedded key-value store — the same underlying engine powering etcd |
 
 ---
@@ -262,21 +290,52 @@ rune-server --version
 
 ### CLI — one command
 
-If you have `rune` v1.0.1-RC or later installed:
-
 ```bash
 rune update
 ```
 
-It checks GitHub for the latest release, downloads the right binary for your platform, and replaces itself in-place.
+Checks GitHub for the latest release, downloads the right binary for your platform, and replaces itself in-place.
 
 ```
 Current version: v1.0.1-RC
 Checking for updates... done
-New version available: v1.0.2
+New version available: v1.0.2-RC
 Downloading rune_darwin_arm64... done
-✔ Updated to v1.0.2 — restart your shell if needed
+✔ Updated to v1.0.2-RC — restart your shell if needed
 ```
+
+### Server — one command
+
+```bash
+rune-server update
+```
+
+Same behaviour as the CLI updater. After the binary is replaced, restart the server for the new version to take effect.
+
+```
+  ────────────────────────────────────────────────────
+  rune-server update
+  ────────────────────────────────────────────────────
+
+  Current version: v1.0.1-RC
+  Checking for updates... done
+  New version available: v1.0.2-RC
+  Downloading rune-server_darwin_arm64... done
+
+  ────────────────────────────────────────────────────
+  ✔  Updated to v1.0.2-RC
+  Restart rune-server for the new version to take effect.
+  ────────────────────────────────────────────────────
+```
+
+Additional server commands:
+
+```bash
+rune-server version   # print current version
+rune-server help      # show all subcommands
+```
+
+> If you get a permission error (binary lives in `/usr/local/bin/`), run with `sudo`.
 
 ### CLI — manual (older installs)
 
@@ -300,7 +359,7 @@ curl -L https://github.com/runelock-io/rune/releases/latest/download/rune_linux_
 chmod +x rune && sudo mv rune /usr/local/bin/rune
 ```
 
-### Server — manual update
+### Server — manual (older installs)
 
 ```bash
 # Stop the server
@@ -440,6 +499,15 @@ docker run -e RUNE_UNSEAL_PASSPHRASE=your-passphrase runelock/rune-server
 
 If the env var is set but the passphrase is wrong, the server logs a warning and starts sealed — it never silently fails.
 
+### Creating a user (UI)
+
+1. Open the **Users** view (root only)
+2. Click **Add user**
+3. Enter a username — spaces are automatically replaced with underscores
+4. Enter a password manually, or click **Generate** to fill both fields with a cryptographically random 20-character password and reveal it in plain text
+5. Add one or more namespace rows and toggle the permissions you want to grant
+6. Click **Create user** — a credential summary modal appears with the username and password, each with a one-click copy button. This is the only time the password is shown; dismiss it only after handing the credentials to the user
+
 ### Creating a user (API)
 
 ```bash
@@ -452,6 +520,25 @@ curl -X POST http://localhost:2710/user/create \
     "namespaces": [
       {"namespace": "production", "permissions": ["read"]},
       {"namespace": "staging",    "permissions": ["read", "write", "rotate"]}
+    ]
+  }'
+```
+
+### Editing a user's namespace access (UI)
+
+Click the pencil icon on any user row. The edit dialog opens pre-populated with their current namespace assignments. Add namespaces, remove them, or change permissions, then click **Save changes**. The session token is updated immediately — the next request the user makes will reflect the new permissions.
+
+### Editing a user's namespace access (API)
+
+```bash
+curl -X POST http://localhost:2710/user/update \
+  -H "Authorization: Bearer <root-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "alice",
+    "namespaces": [
+      {"namespace": "production", "permissions": ["read", "write"]},
+      {"namespace": "staging",    "permissions": ["read", "write", "delete", "rotate"]}
     ]
   }'
 ```
@@ -1520,6 +1607,7 @@ Authorization: Bearer <your-token>
 |--------|----------|-------------|
 | `POST` | `/user/create` | Create a user account with namespace access (root only) |
 | `GET` | `/user/list` | List all user accounts (root only) |
+| `POST` | `/user/update` | Update a user's namespace permissions (root only) |
 | `POST` | `/user/delete` | Delete a user account and revoke their token (root only) |
 
 ### Kubernetes
@@ -1644,12 +1732,14 @@ Rune's security design prioritizes simplicity and auditability over complexity.
 - [x] TTL-based auto-rotation
 - [x] Kubernetes Operator (sync to K8s Secrets)
 - [x] Multi-developer auth (username + password accounts)
+- [x] User management — edit namespace permissions, password generator, credential handoff modal
 - [x] Auto-unseal via environment variable
 - [x] CLI self-update (`rune update`)
+- [x] Server self-update (`rune-server update`)
+- [x] Built-in Kubernetes operator setup guide (Quick Start / Kind / EKS)
 - [ ] TLS support built-in (currently via reverse proxy)
 - [ ] HashiCorp Vault import
 - [ ] Brute-force protection on login/unseal endpoints
-- [ ] CLI self-update for `rune-server`
 
 ---
 
