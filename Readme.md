@@ -14,6 +14,12 @@
   <img src="https://img.shields.io/badge/license-Apache%202.0-green" alt="license"/>
   <img src="https://img.shields.io/badge/go-%3E%3D1.21-00ADD8?logo=go" alt="go version"/>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue" alt="platform"/>
+  <img src="https://img.shields.io/github/stars/runelock-io/rune?style=flat&color=yellow" alt="stars"/>
+  <img src="https://img.shields.io/github/v/release/runelock-io/rune?label=latest%20release&color=blue" alt="latest release"/>
+  <img src="https://goreportcard.com/badge/github.com/runelock-io/rune" alt="go report card"/>
+  <img src="https://img.shields.io/badge/docker-supported-2496ED?logo=docker&logoColor=white" alt="docker"/>
+  <img src="https://img.shields.io/badge/kubernetes-operator-326CE5?logo=kubernetes&logoColor=white" alt="kubernetes"/>
+  <img src="https://img.shields.io/badge/storage-BoltDB-green" alt="storage"/>
 </p>
 
 ---
