@@ -1,4 +1,4 @@
-VERSION     := v1.0.1-RC
+VERSION     := v1.0.2-RC
 CLI_LDFLAGS := -ldflags="-s -w -X rune/internal/cli.Version=$(VERSION)"
 SRV_LDFLAGS := -ldflags="-s -w -X rune/internal/cli.Version=$(VERSION) -X rune/internal/server.Version=$(VERSION)"
 BIN         := bin
