@@ -2,7 +2,7 @@
 
 set -e
 
-VERSION="v1.0.1-RC"
+VERSION="v1.0.2-RC"
 REPO="https://github.com/runelock-io/rune/releases/download"
 
 OS=$(uname | tr '[:upper:]' '[:lower:]')
